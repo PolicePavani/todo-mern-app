@@ -7,12 +7,12 @@ const connectDB = require("./config/db");
 
 const app = express();
 const authRoutes = require("./routes/authRoutes");
-
+const todoRoutes = require("./routes/todoRoutes");
 // Middleware
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
-
+app.use("/api/todos", todoRoutes);
 // Test route
 app.get("/", (req, res) => {
     res.send("Todo App Backend is Running!");
