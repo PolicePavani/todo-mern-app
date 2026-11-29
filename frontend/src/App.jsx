@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import './App.css'
 
-const API = 'http://localhost:5000/api'
+const API = 'https://todo-mern-app-1-aaox.onrender.com/api'
 
 function App() {
   const [email, setEmail] = useState('')
