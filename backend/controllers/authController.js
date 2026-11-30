@@ -1,6 +1,12 @@
+
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { OAuth2Client } = require("google-auth-library");
+
+const googleClient = new OAuth2Client(
+    process.env.GOOGLE_CLIENT_ID
+);
 
 // Register User
 const registerUser = async (req, res) => {
@@ -42,14 +48,11 @@ const registerUser = async (req, res) => {
 
     } catch (error) {
         console.error("Register Error:", error);
-
-        res.status(500).json({
-            message: error.message
-        });
+        res.status(500).json({ message: error.message });
     }
 };
 
-// Login User
+// Email and Password Login
 const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -64,7 +67,7 @@ const loginUser = async (req, res) => {
             email: email.trim().toLowerCase()
         });
 
-        if (!user) {
+        if (!user || !user.password) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
@@ -99,15 +102,90 @@ const loginUser = async (req, res) => {
 
     } catch (error) {
         console.error("Login Error:", error);
+        res.status(500).json({ message: error.message });
+    }
+};
 
-        res.status(500).json({
-            message: error.message
+// Google Login
+const googleLogin = async (req, res) => {
+    try {
+        const { credential } = req.body;
+
+        if (!credential) {
+            return res.status(400).json({
+                message: "Google credential is required"
+            });
+        }
+
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: process.env.GOOGLE_CLIENT_ID
+        });
+
+        const payload = ticket.getPayload();
+
+        if (!payload.email || !payload.email_verified) {
+            return res.status(401).json({
+                message: "Google email is not verified"
+            });
+        }
+
+        const googleId = payload.sub;
+        const email = payload.email.toLowerCase();
+
+        let user = await User.findOne({
+            $or: [
+                { googleId },
+                { email }
+            ]
+        });
+
+        if (user) {
+            if (user.googleId && user.googleId !== googleId) {
+                return res.status(401).json({
+                    message: "Google account does not match"
+                });
+            }
+
+            if (!user.googleId) {
+                user.googleId = googleId;
+                await user.save();
+            }
+        } else {
+            user = await User.create({
+                name: payload.name || email.split("@")[0],
+                email,
+                googleId
+            });
+        }
+
+        const token = jwt.sign(
+            { id: user._id },
+            process.env.JWT_SECRET,
+            { expiresIn: "1h" }
+        );
+
+        res.status(200).json({
+            message: "Google login successful",
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email
+            }
+        });
+
+    } catch (error) {
+        console.error("Google Login Error:", error);
+
+        res.status(401).json({
+            message: "Google authentication failed"
         });
     }
 };
 
-// Export Functions
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    googleLogin
 };

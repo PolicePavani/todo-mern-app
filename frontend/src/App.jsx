@@ -1,12 +1,15 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { GoogleLogin } from '@react-oauth/google'
 import './App.css'
 
-const API = 'https://todo-mern-app-1-aaox.onrender.com/api'
+const API = 'http://localhost:5000/api'
 
 function App() {
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [isRegister, setIsRegister] = useState(false)
   const [token, setToken] = useState(localStorage.getItem('token') || '')
   const [todos, setTodos] = useState([])
   const [title, setTitle] = useState('')
@@ -14,6 +17,7 @@ function App() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // Fetch Todos from MongoDB
   const fetchTodos = async (authToken) => {
     try {
       const response = await fetch(`${API}/todos`, {
@@ -34,6 +38,47 @@ function App() {
     }
   }
 
+  // Automatically fetch tasks whenever the user is logged in
+  useEffect(() => {
+    if (token) {
+      fetchTodos(token)
+    }
+  }, [token])
+
+  // Register User
+  const handleRegister = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    setMessage('Registering...')
+
+    try {
+      const response = await fetch(`${API}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name, email, password }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setMessage(data.message || 'Registration failed')
+        return
+      }
+
+      setMessage('Registration successful! Please login.')
+      setIsRegister(false)
+      setName('')
+      setPassword('')
+    } catch (error) {
+      setMessage('Could not connect to backend')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Email and Password Login
   const handleLogin = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -58,7 +103,6 @@ function App() {
       localStorage.setItem('token', data.token)
       setToken(data.token)
       setMessage('Login successful!')
-      await fetchTodos(data.token)
     } catch (error) {
       setMessage('Could not connect to backend')
     } finally {
@@ -66,6 +110,40 @@ function App() {
     }
   }
 
+  // Google Login
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoading(true)
+    setMessage('Signing in with Google...')
+
+    try {
+      const response = await fetch(`${API}/auth/google`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        setMessage(data.message || 'Google login failed')
+        return
+      }
+
+      localStorage.setItem('token', data.token)
+      setToken(data.token)
+      setMessage('Google login successful!')
+    } catch (error) {
+      setMessage('Could not connect to backend')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Add Todo
   const handleAddTodo = async (e) => {
     e.preventDefault()
 
@@ -97,6 +175,7 @@ function App() {
     }
   }
 
+  // Complete or Undo Todo
   const handleToggle = async (todo) => {
     try {
       const response = await fetch(`${API}/todos/${todo._id}`, {
@@ -116,15 +195,21 @@ function App() {
       }
 
       setTodos((prev) =>
-        prev.map((item) => item._id === todo._id ? data : item)
+        prev.map((item) =>
+          item._id === todo._id ? data : item
+        )
       )
     } catch (error) {
       setMessage('Could not update task')
     }
   }
 
+  // Edit Todo
   const handleEdit = async (todo) => {
-    const newTitle = window.prompt('Enter updated task title:', todo.title)
+    const newTitle = window.prompt(
+      'Enter updated task title:',
+      todo.title
+    )
 
     if (newTitle === null || !newTitle.trim()) return
 
@@ -156,7 +241,9 @@ function App() {
       }
 
       setTodos((prev) =>
-        prev.map((item) => item._id === todo._id ? data : item)
+        prev.map((item) =>
+          item._id === todo._id ? data : item
+        )
       )
 
       setMessage('Task updated successfully!')
@@ -165,6 +252,7 @@ function App() {
     }
   }
 
+  // Delete Todo
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this task?')) return
 
@@ -190,15 +278,18 @@ function App() {
     }
   }
 
+  // Logout
   const handleLogout = () => {
     localStorage.removeItem('token')
     setToken('')
     setTodos([])
     setEmail('')
     setPassword('')
+    setName('')
     setMessage('Logged out successfully')
   }
 
+  // Dashboard
   if (token) {
     return (
       <div className="dashboard">
@@ -207,6 +298,7 @@ function App() {
             <h1>My Todo App</h1>
             <p>Organize your day, one task at a time.</p>
           </div>
+
           <button className="logout-btn" onClick={handleLogout}>
             Logout
           </button>
@@ -238,7 +330,9 @@ function App() {
           <h2>My Tasks ({todos.length})</h2>
 
           {todos.length === 0 ? (
-            <p className="empty-message">No tasks yet. Add your first task!</p>
+            <p className="empty-message">
+              No tasks yet. Add your first task!
+            </p>
           ) : (
             todos.map((todo) => (
               <div className="todo-card" key={todo._id}>
@@ -246,7 +340,9 @@ function App() {
                   <h3 className={todo.completed ? 'completed' : ''}>
                     {todo.title}
                   </h3>
+
                   <p>{todo.description}</p>
+
                   <span className={todo.completed ? 'status done' : 'status'}>
                     {todo.completed ? 'Completed' : 'Pending'}
                   </span>
@@ -278,12 +374,27 @@ function App() {
     )
   }
 
+  // Login and Registration Page
   return (
     <div className="login-container">
       <h1>Todo App</h1>
-      <h2>Welcome Back!</h2>
 
-      <form onSubmit={handleLogin}>
+      <h2>{isRegister ? 'Create Account' : 'Welcome Back!'}</h2>
+
+      <form onSubmit={isRegister ? handleRegister : handleLogin}>
+        {isRegister && (
+          <div>
+            <label>Name</label>
+            <input
+              type="text"
+              placeholder="Enter your name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
         <div>
           <label>Email</label>
           <input
@@ -307,9 +418,37 @@ function App() {
         </div>
 
         <button type="submit" disabled={loading}>
-          {loading ? 'Logging in...' : 'Login'}
+          {loading
+            ? 'Please wait...'
+            : isRegister
+              ? 'Register'
+              : 'Login'}
         </button>
       </form>
+
+      {!isRegister && (
+        <div style={{ marginTop: '20px' }}>
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={() => setMessage('Google login failed')}
+          />
+        </div>
+      )}
+
+      <p>
+        {isRegister ? 'Already have an account?' : "Don't have an account?"}
+        {' '}
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsRegister(!isRegister)
+            setMessage('')
+          }}
+        >
+          {isRegister ? 'Login' : 'Register'}
+        </button>
+      </p>
 
       {message && <p>{message}</p>}
     </div>
